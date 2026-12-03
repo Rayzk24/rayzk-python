@@ -39,6 +39,13 @@ export default function Workspace({
   const [library, setLibrary] = useState(false);
   const [mobile, setMobile] = useState<"editor" | "console">("editor");
   const [modal, setModal] = useState<Modal | null>(null);
+  const recentKey = `rayzk-python.recent-codes.${user.id}`;
+  const [recent, setRecent] = useState<string[]>(() => {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(recentKey) || "[]");
+      return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, 4) : [];
+    } catch { return []; }
+  });
   const metadataKey = `rayzk-python.recent-metadata.${user.id}`;
   const [recentMetadata, setRecentMetadata] = useState<{ code_type: CodeType | null; topic: string | null }>(() => {
     try {
@@ -58,6 +65,31 @@ export default function Workspace({
     data.entries.find((e) => e.doc.id === activeId) ??
     data.entries.find((e) => e.doc.kind === "draft");
   const doc = active?.doc;
+  function openDocument(id: string) {
+    setActiveId(id);
+    setMobile("editor");
+  }
+  useEffect(() => {
+    if (!doc || modal) return;
+    function saveShortcut(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      if (event.repeat || !doc) return;
+      if (doc.kind === "draft") setModal({ type: "save" });
+      else void store.flush(doc.id);
+    }
+    window.addEventListener("keydown", saveShortcut, true);
+    return () => window.removeEventListener("keydown", saveShortcut, true);
+  }, [doc, modal, store]);
+  const recentId = doc?.kind === "saved" ? doc.id : undefined;
+  useEffect(() => {
+    if (!recentId) return;
+    setRecent((previous) => previous[0] === recentId
+      ? previous : [recentId, ...previous.filter((id) => id !== recentId)].slice(0, 4));
+  }, [recentId]);
+  useEffect(() => {
+    try { if (recent.length) localStorage.setItem(recentKey, JSON.stringify(recent)); } catch { /* Optional preference. */ }
+  }, [recent, recentKey]);
   useEffect(() => {
     void store.load();
     runtime.start();
@@ -114,6 +146,7 @@ export default function Workspace({
       return;
     }
     store.clearLocal();
+    try { localStorage.removeItem(recentKey); } catch { /* Optional preference. */ }
   }
   async function importFile(file: File) {
     try {
@@ -184,6 +217,7 @@ export default function Workspace({
         onSave={() => setModal({ type: "save" })}
         onLogout={() => void logout()}
         onImport={(file) => void importFile(file)}
+        onDraft={() => { openDocument(""); setLibrary(false); }}
       />
       <WorkspaceToolbar
         preparation={python.preparation}
@@ -249,11 +283,11 @@ export default function Workspace({
             entries={data.entries}
             userId={user.id}
             loaded={data.loaded}
+            recent={recent}
             active={doc?.id ?? ""}
             onClose={() => setLibrary(false)}
             onOpen={(id) => {
-              setActiveId(id);
-              setMobile("editor");
+              openDocument(id);
               if (window.innerWidth < 900) setLibrary(false);
             }}
             onRename={(id) => setModal({ type: "rename", id })}
@@ -269,10 +303,12 @@ export default function Workspace({
             <div className="panel-heading">
               <span>
                 <FileCode2 size={15} />
-                <span>{doc?.kind === "saved" ? doc.name : "main"}.py</span>
-                <small>PYTHON</small>
+                <span>{doc?.kind === "saved" ? doc.name.replace(/\.py$/i, "") + ".py" : "Brouillon"}</span>
+                <small>{doc?.kind === "saved" ? "PYTHON" : "MAIN.PY"}</small>
               </span>
               <span className="editor-actions">
+                {doc?.kind === "saved" && <button className="back-to-draft" type="button"
+                  onClick={() => openDocument("")}>Brouillon</button>}
                 <button
                   className="icon-button"
                   aria-label="Rechercher et remplacer"

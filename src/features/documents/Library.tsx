@@ -1,4 +1,4 @@
-import { BookOpen, FileCode2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { BookOpen, Clock3, FileCode2, Pencil, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Entry } from "./model";
 import { codeTypes, documentMatches, existingTopics, topicKey } from "./metadata";
@@ -8,6 +8,7 @@ export function Library({
   entries,
   userId,
   loaded,
+  recent,
   active,
   onOpen,
   onRename,
@@ -17,6 +18,7 @@ export function Library({
   entries: Entry[];
   userId: string;
   loaded: boolean;
+  recent: string[];
   active: string;
   onOpen: (id: string) => void;
   onRename: (id: string) => void;
@@ -42,13 +44,15 @@ export function Library({
     } catch { /* Filters remain usable without local storage. */ }
   }, [filters, storageKey]);
   const docs = allDocs.filter((entry) => documentMatches(entry.doc, filters));
+  const byId = new Map(allDocs.map((entry) => [entry.doc.id, entry.doc]));
+  const recentDocs = recent.flatMap((id) => byId.get(id) ?? []).slice(0, 3);
   const hasFilters = Object.values(filters).some(Boolean);
   return (
     <aside className="library" aria-label="Bibliothèque">
       <div className="panel-heading">
         <span>
           <BookOpen size={16} />
-          Bibliothèque <small>{allDocs.length}</small>
+          Mes codes <small className="library-count">{allDocs.length}</small>
         </span>
         <button
           className="icon-button"
@@ -81,16 +85,26 @@ export function Library({
             options={[{ value: "", label: "Tous les thèmes" }, ...topics.map((value) => ({ value: topicKey(value), label: value }))]}
             onChange={(topic) => setFilters((current) => ({ ...current, topic }))} />
           <div className="library-search">
-            <input ref={search} aria-label="Rechercher dans la bibliothèque" type="text" placeholder="Rechercher…"
+            <Search size={15} aria-hidden="true" />
+            <input ref={search} aria-label="Rechercher dans la bibliothèque" type="text" placeholder="Retrouver un code…"
               value={filters.text} onChange={(event) => setFilters((current) => ({ ...current, text: event.target.value }))} autoComplete="off" />
             {filters.text && <button type="button" aria-label="Effacer la recherche" title="Effacer la recherche"
               onClick={() => { setFilters((current) => ({ ...current, text: "" })); search.current?.focus(); }}><X size={15} /></button>}
           </div>
-          <button className="library-filter-reset" type="button" disabled={!hasFilters}
-            onClick={() => setFilters(emptyLibraryFilters)}><RotateCcw size={12} /> Réinitialiser</button>
+          {hasFilters && <button className="library-filter-reset" type="button"
+            onClick={() => setFilters(emptyLibraryFilters)}><RotateCcw size={12} /> Réinitialiser</button>}
         </div>
-        <p className="eyebrow">CODES SAUVEGARDÉS</p>
-        {!allDocs.length && (
+        {!hasFilters && recentDocs.length > 0 && <section className="library-recent" aria-label="Codes ouverts récemment">
+          <p className="eyebrow">OUVERTS RÉCEMMENT</p>
+          {recentDocs.map((doc) => <button key={doc.id} type="button"
+            className={active === doc.id ? "selected" : ""}
+            aria-label={`Reprendre ${doc.name}`} onClick={() => onOpen(doc.id)}>
+            <Clock3 size={14} aria-hidden="true" /><span>{doc.name}</span>
+          </button>)}
+        </section>}
+        <p className="eyebrow">{hasFilters ? `RÉSULTATS · ${docs.length}` : "TOUS LES CODES"}</p>
+        {!loaded && !allDocs.length && <p className="library-empty">Chargement de tes codes…</p>}
+        {loaded && !allDocs.length && (
           <p className="library-empty">
             Un code à garder ?<br />
             Enregistre-le ici pour le retrouver plus tard.
@@ -105,8 +119,8 @@ export function Library({
             <button className="library-open" onClick={() => onOpen(doc.id)}>
               <FileCode2 size={16} />
               <span>
-                {doc.name}
-                {(doc.code_type || doc.topic) && <small className="library-metadata">{[doc.code_type, doc.topic].filter(Boolean).join(" · ")}</small>}
+                <strong>{doc.name}</strong>
+                {(doc.code_type || doc.topic) && <small className="library-metadata">{[doc.code_type, doc.topic].filter(Boolean).map((tag, i) => <span key={i}>{tag}</span>)}</small>}
                 <small>
                   {status === "conflict"
                     ? "Conflit à résoudre"

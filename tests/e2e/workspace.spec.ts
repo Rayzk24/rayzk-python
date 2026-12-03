@@ -57,7 +57,7 @@ test("autosave, offline recovery, library, import confirmation and export", asyn
   ).toContain("42");
   await page.reload();
   await expect(page.getByLabel("Code Python")).toContainText("print(42)");
-  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByRole("button", { name: "Garder ce code", exact: true }).click();
   await page.getByLabel("Nom", { exact: true }).fill("Boucles");
   await page
     .getByRole("dialog")
@@ -520,7 +520,7 @@ test("selected search initializes immediately and keeps a live result counter", 
 
 test("library metadata saves, filters, edits and remembers recent choices", async ({ page, backend }) => {
   await login(page);
-  const save = page.getByRole("button", { name: "Enregistrer", exact: true });
+  const save = page.locator(".keep-code");
   async function saveAs(name: string, type?: string, topic?: string) {
     await save.click();
     await page.getByLabel("Nom", { exact: true }).fill(name);
@@ -551,23 +551,24 @@ test("library metadata saves, filters, edits and remembers recent choices", asyn
 
   await page.getByLabel("Ouvrir la bibliothèque").click();
   const library = page.getByLabel("Bibliothèque", { exact: true });
-  await expect(library.getByText("Ancien style")).toBeVisible();
-  await expect(library.getByText("Entraînement · Classes")).toBeVisible();
+  const allCodes = library.locator(".library-item");
+  await expect(allCodes.getByText("Ancien style")).toBeVisible();
+  await expect(allCodes.getByText("Classes", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: "test-results/library-metadata-desktop.png" });
   await page.getByRole("combobox", { name: "Filtrer par type" }).click();
   await page.getByRole("option", { name: "Entraînement" }).click();
-  await expect(library.getByText("Entraînement Pokémon")).toBeVisible();
-  await expect(library.getByText("TP boucle")).toHaveCount(0);
+  await expect(allCodes.getByText("Entraînement Pokémon")).toBeVisible();
+  await expect(allCodes.getByText("TP boucle")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Filtrer par thème" }).click();
   await page.getByRole("option", { name: "Classes" }).click();
   await page.getByRole("combobox", { name: "Filtrer par type" }).click();
   await page.getByRole("option", { name: "Tous les types" }).click();
-  await expect(library.getByText("Exo listes")).toBeVisible();
-  await expect(library.getByText("TP boucle")).toHaveCount(0);
+  await expect(allCodes.getByText("Exo listes")).toBeVisible();
+  await expect(allCodes.getByText("TP boucle")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Filtrer par type" }).click();
   await page.getByRole("option", { name: "Entraînement" }).click();
   await page.getByLabel("Rechercher dans la bibliothèque").fill("pokémon");
-  await expect(library.getByText("Entraînement Pokémon")).toBeVisible();
+  await expect(allCodes.getByText("Entraînement Pokémon")).toBeVisible();
   await page.getByLabel("Rechercher dans la bibliothèque").fill("absent");
   await expect(library.getByText("Aucun code ne correspond aux filtres.")).toBeVisible();
   await page.getByLabel("Rechercher dans la bibliothèque").fill("");
@@ -577,13 +578,13 @@ test("library metadata saves, filters, edits and remembers recent choices", asyn
   await page.locator('input[name="topic"]').fill("Boucles");
   await page.getByRole("dialog").getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("status")).toHaveText("Sauvegardé");
-  await expect(library.getByText("Projet Pokémon")).toHaveCount(0);
+  await expect(allCodes.getByText("Projet Pokémon")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Filtrer par type" }).click();
   await page.getByRole("option", { name: "Tous les types" }).click();
   await page.getByRole("combobox", { name: "Filtrer par thème" }).click();
   await page.getByRole("option", { name: "Tous les thèmes" }).click();
-  await expect(library.getByText("Projet Pokémon")).toBeVisible();
-  await expect(library.getByText("Projet · Boucles")).toBeVisible();
+  await expect(allCodes.getByText("Projet Pokémon")).toBeVisible();
+  await expect(allCodes.getByText("Boucles", { exact: true })).toBeVisible();
   const draft = [...backend.values()].find((doc) => doc.kind === "draft");
   expect(draft?.code_type).toBeUndefined();
   expect(draft?.topic).toBeUndefined();
@@ -596,12 +597,12 @@ test("library metadata saves, filters, edits and remembers recent choices", asyn
   await page.getByLabel("Passer au thème clair").click();
   await page.setViewportSize({ width: 768, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect(library.getByText("Projet Pokémon")).toBeVisible();
+  await expect(allCodes.getByText("Projet Pokémon")).toBeVisible();
   await save.click();
   await page.getByLabel("Nom", { exact: true }).fill("Sauvegarde clavier");
   await page.getByLabel("Nom", { exact: true }).press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(library.getByText("Sauvegarde clavier")).toBeVisible();
+  await expect(allCodes.getByText("Sauvegarde clavier")).toBeVisible();
   await save.click();
   await page.getByLabel("Nom", { exact: true }).press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -676,4 +677,32 @@ test("library custom filters persist and reset across views and reloads", async 
   await expect(type).toContainText("Tous les types");
   await expect(topic).toContainText("Tous les thèmes");
   await expect(search).toHaveValue("Pokémon");
+});
+
+
+test("garder un exercice, reprendre un code et retrouver le brouillon", async ({ page, backend }) => {
+  await login(page);
+  await code(page, 'print("Exercice de NSI")');
+  await page.getByLabel("Code Python").press("ControlOrMeta+s");
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Garder ce code");
+  await page.getByLabel("Nom", { exact: true }).fill("Exercice listes");
+  await page.getByLabel("Nom", { exact: true }).press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Sauvegardé");
+  await code(page, 'print("Exercice complété")');
+  await page.getByLabel("Code Python").press("ControlOrMeta+s");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Sauvegardé");
+  const saved = [...backend.values()].filter((doc) => doc.kind === "saved");
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.content).toContain("Exercice complété");
+  await page.getByRole("button", { name: "Brouillon", exact: true }).click();
+  await expect(page.getByLabel("Code Python")).toContainText("Exercice de NSI");
+  await page.reload();
+  await page.getByLabel("Ouvrir la bibliothèque").click();
+  await page.getByRole("button", { name: "Reprendre Exercice listes", exact: true }).click();
+  await expect(page.getByLabel("Code Python")).toContainText("Exercice complété");
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector(".topbar")!).width)).toBe("320px");
+  expect(await page.evaluate(() => document.querySelector(".topbar")!.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: "test-results/workspace-recent-mobile.png" });
 });

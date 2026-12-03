@@ -19,6 +19,7 @@ type Props = {
   theme: { dark: boolean; toggle: () => void };
   onToggleLibrary: () => void;
   onSave: () => void;
+  onDraft: () => void;
   onLogout: () => void;
   onImport: (file: File) => void;
 };
@@ -29,6 +30,7 @@ export function WorkspaceHeader({
   theme,
   onToggleLibrary,
   onSave,
+  onDraft,
   onLogout,
   onImport,
 }: Props) {
@@ -53,35 +55,34 @@ export function WorkspaceHeader({
 
   return (
     <header className="topbar">
-      <a
-        className="brand"
-        href="/"
-        aria-label="Rayzk Python, ouvrir le brouillon"
-      >
+      <button type="button" className="brand" onClick={onDraft}
+        title="Retour au brouillon" aria-label="Rayzk Python, ouvrir le brouillon">
         <img src="/favicon.svg" alt="" />
         <span>Python</span>
-      </a>
+      </button>
       <span className="header-divider" />
       <button
-        className={`icon-button ${library ? "selected" : ""}`}
+        className={`library-toggle ${library ? "selected" : ""}`}
         aria-label="Ouvrir la bibliothèque"
         aria-expanded={library}
         onClick={() => onToggleLibrary()}
       >
-        <BookOpen size={18} />
+        <BookOpen size={16} /><span>Mes codes</span>
       </button>
       <span className="document-title" title={doc?.name}>
-        {doc?.name ?? "Brouillon"}
-        <span className="title-dot">•</span>
+        <span className="active-document-name">{doc?.name ?? "Brouillon"}</span>
+        {doc?.kind === "draft" && <span className="draft-badge">Espace rapide</span>}
       </span>
       <div className="header-actions">
         <button
+          className={`keep-code ${doc?.kind === "draft" ? "keep-draft" : ""}`}
           disabled={!doc}
-          onClick={() => onSave()}
-          title="Enregistrer dans la bibliothèque"
+          onClick={onSave}
+          title={doc?.kind === "saved" ? "Enregistrer une copie séparée" : "Garder ce code dans Mes codes"}
+          aria-label={doc?.kind === "saved" ? "Créer une copie" : "Garder ce code"}
         >
           <Save size={16} />
-          <span className="button-label">Enregistrer</span>
+          <span>{doc?.kind === "saved" ? "Copie" : "Garder"}</span>
         </button>
         <button
           className="icon-button"

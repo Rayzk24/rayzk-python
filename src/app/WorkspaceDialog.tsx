@@ -33,7 +33,7 @@ export function WorkspaceDialog({
     <Dialog
       title={
         modal.type === "save"
-          ? "Enregistrer dans la bibliothèque"
+          ? (doc?.kind === "saved" ? "Créer une copie" : "Garder ce code")
           : modal.type === "rename"
             ? "Modifier le code"
             : modal.type === "delete"
@@ -57,6 +57,9 @@ export function WorkspaceDialog({
     >
       {modal.type === "save" || modal.type === "rename" ? (
         <div className="document-fields">
+          {modal.type === "save" && <p className="keep-explanation">{doc?.kind === "saved"
+            ? "La copie et l’original seront indépendants."
+            : "Donne-lui un nom pour le retrouver dans Mes codes. La suite s’enregistre toute seule."}</p>}
           <label>
             Nom
             <input
